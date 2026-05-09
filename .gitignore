@@ -1,0 +1,7 @@
+runtime/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.DS_Store
+Thumbs.db
