@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ detail.project.name }} - 项目详情</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero detail-hero">
+        <div>
+          <div class="hero-actions">
+            <a class="back-link" href="{{ home_href }}">返回首页</a>
+            <a class="ghost-button" href="/projects/{{ detail.project.project_id }}/edit">编辑项目</a>
+            <a class="ghost-button" href="{{ export_href }}">导出验收表格</a>
+            <a class="ghost-button" href="{{ photo_archive_href }}">导出项目照片包</a>
+            <a class="ghost-button" href="{{ mobile_href }}">手机上传页</a>
+            <form method="post" action="/projects/{{ detail.project.project_id }}/rest-day">
+              <input type="hidden" name="date_value" value="{{ detail.selected_date.isoformat() }}" />
+              <button type="submit" class="ghost-button">将当天设为休息日</button>
+            </form>
+            <form method="post" action="/projects/{{ detail.project.project_id }}/delete" onsubmit="return confirm('确定删除这个项目吗？删除后无法恢复。');">
+              <button type="submit" class="ghost-button danger-button">删除项目</button>
+            </form>
+          </div>
+          <p class="eyebrow">Project Detail</p>
+          <h1>{{ detail.project.name }}</h1>
+          <p class="hero-copy">
+            {{ "长期项目" if detail.project.project_type == "long_term" else "单次项目" }}
+            {% if detail.project.code %} / {{ detail.project.code }}{% endif %}
+            {% if detail.project.owner %} / 负责人：{{ detail.project.owner }}{% endif %}
+          </p>
+          {% if detail.project.notes %}
+            <p class="hero-note">{{ detail.project.notes }}</p>
+          {% endif %}
+        </div>
+        <div class="hero-meta">
+          <div class="meta-card">
+            <span>执行日期</span>
+            <strong>{{ detail.date_cards|length }}</strong>
+          </div>
+          <div class="meta-card">
+            <span>总验收项</span>
+            <strong>{{ detail.total_task_count }}</strong>
+          </div>
+        </div>
+      </header>
+
+      <section class="panel access-panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-kicker">Mobile Upload</p>
+            <h2>手机访问入口</h2>
+          </div>
+          <span class="status-pill soft">同一 Wi-Fi 下可访问</span>
+        </div>
+        <div class="access-grid">
+          <div class="access-card">
+            <span>本机地址</span>
+            <strong>{{ access.local_url }}</strong>
+          </div>
+          {% for url in access.lan_urls %}
+            <div class="access-card">
+              <span>局域网地址</span>
+              <strong>{{ url }}</strong>
+            </div>
+          {% endfor %}
+          <div class="access-card access-card-wide">
+            <span>手机上传页</span>
+            <strong>{{ mobile_scan_url }}</strong>
+          </div>
+          <div class="access-card access-card-wide qr-card">
+            <span>扫码打开手机上传页</span>
+            <div class="qr-card-body">
+              <img class="qr-image" src="/api/qr.svg?value={{ mobile_scan_url }}" alt="手机上传二维码" />
+              <div class="qr-copy">
+                <strong>{{ mobile_scan_url }}</strong>
+                <p>用手机相机或微信扫码，可直接进入当前日期的手机上传页。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel detail-summary">
+        <div class="summary-grid">
+          <div class="summary-card">
+            <span>选中日期</span>
+            <strong>{{ detail.selected_date_label }}</strong>
+          </div>
+          <div class="summary-card">
+            <span>设备类</span>
+            <strong>{{ detail.equipment_task_count }}</strong>
+          </div>
+          <div class="summary-card">
+            <span>人员类</span>
+            <strong>{{ detail.personnel_task_count }}</strong>
+          </div>
+          <div class="summary-card">
+            <span>模板来源</span>
+            <strong>{{ detail.project.template_source_filename }}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-kicker">Schedule</p>
+            <h2>执行日历</h2>
+          </div>
+          <span class="status-pill soft">按日期切换验收任务</span>
+        </div>
+        <div class="calendar-strip vertical-stack">
+          {% for card in detail.date_cards %}
+            <a class="calendar-card {% if card.active %}active{% endif %}" href="/projects/{{ detail.project.project_id }}?date_value={{ card.value }}">
+              <span>第 {{ card.index }} 天</span>
+              <strong>{{ card.label }}</strong>
+              <em>{{ card.weekday }}</em>
+            </a>
+          {% endfor %}
+        </div>
+      </section>
+
+      <main class="layout detail-layout tall-rails">
+        <section class="panel task-panel long-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Equipment</p>
+              <h2>设备验收轨道</h2>
+            </div>
+            <span class="status-pill">{{ detail.equipment_task_count }} 项</span>
+          </div>
+          <div class="vertical-stack rail-stack">
+            {% for group in detail.equipment_groups %}
+              <article class="task-group-card elegant-card">
+                <div class="task-group-head">
+                  <div>
+                    <h3>{{ group.title }}</h3>
+                    <p>{{ group.item_count }} 个实例{% if group.owner %} / {{ group.owner }}{% endif %}</p>
+                  </div>
+                  {% if group.photo_rule %}
+                    <span class="rule-chip">{{ group.photo_rule }}</span>
+                  {% endif %}
+                </div>
+
+                <div class="execution-stack">
+                  {% for row in group.execution_rows %}
+                    <section class="execution-row">
+                      <div class="execution-head">
+                        <strong>{{ row.title }}</strong>
+                        {% if row.subtitle and row.subtitle != row.title %}
+                          <span>{{ row.subtitle }}</span>
+                        {% endif %}
+                      </div>
+                      {% for slot in row.slots %}
+                        <div class="slot-block" id="slot-{{ slot.slot_id }}">
+                          <form method="post" action="/projects/{{ detail.project.project_id }}/slots/{{ slot.slot_id }}/toggle" class="instance-card compact slot-form">
+                            <input type="hidden" name="date_value" value="{{ detail.selected_date.isoformat() }}" />
+                            <input type="hidden" name="return_to" value="detail" />
+                            <input type="hidden" name="return_anchor" value="slot-{{ slot.slot_id }}" />
+                            <div class="instance-main instance-main-compact">
+                              <span>{{ slot.status_label }}</span>
+                              {% if slot.uploaded_at_label %}
+                                <span>{{ slot.uploaded_at_label }}</span>
+                              {% endif %}
+                            </div>
+                            <div class="slot-actions">
+                              <button type="submit" class="slot-toggle {{ 'done' if slot.status == 'done' else '' }}">
+                                {{ "改回待拍" if slot.status == "done" else "标记已拍" }}
+                              </button>
+                            </div>
+                          </form>
+                          <form method="post" enctype="multipart/form-data" action="/projects/{{ detail.project.project_id }}/slots/{{ slot.slot_id }}/upload" class="upload-form">
+                            <input type="hidden" name="date_value" value="{{ detail.selected_date.isoformat() }}" />
+                            <input type="hidden" name="return_to" value="detail" />
+                            <input type="hidden" name="return_anchor" value="slot-{{ slot.slot_id }}" />
+                            <input type="file" name="photo" accept="image/*" capture="environment" required />
+                            <button type="submit" class="ghost-button">上传照片</button>
+                          </form>
+                          {% if slot.photo_url %}
+                            <div class="photo-preview-card">
+                              <a href="{{ slot.photo_url }}" target="_blank" rel="noopener noreferrer">
+                                <img
+                                  src="{{ slot.photo_url }}"
+                                  alt="{{ slot.label }}"
+                                  class="slot-photo previewable-photo"
+                                />
+                              </a>
+                              <p>{{ slot.photo_name }}</p>
+                              <div class="preview-actions">
+                                <a class="detail-link preview-action-link" href="{{ slot.photo_url }}" target="_blank" rel="noopener noreferrer">新标签打开</a>
+                              </div>
+                            </div>
+                          {% endif %}
+                        </div>
+                      {% endfor %}
+                    </section>
+                  {% endfor %}
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="panel task-panel long-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Personnel</p>
+              <h2>人员验收轨道</h2>
+            </div>
+            <span class="status-pill">{{ detail.personnel_task_count }} 项</span>
+          </div>
+          <div class="vertical-stack rail-stack">
+            {% for group in detail.personnel_groups %}
+              <article class="task-group-card elegant-card">
+                <div class="task-group-head">
+                  <div>
+                    <h3>{{ group.title }}</h3>
+                    <p>{{ group.item_count }} 个岗位实例{% if group.owner %} / {{ group.owner }}{% endif %}</p>
+                  </div>
+                  {% if group.photo_rule %}
+                    <span class="rule-chip">{{ group.photo_rule }}</span>
+                  {% endif %}
+                </div>
+
+                <div class="execution-stack">
+                  {% for row in group.execution_rows %}
+                    <section class="execution-row dual-slot-row">
+                      <div class="execution-head">
+                        <strong>{{ row.title }}</strong>
+                        {% if row.subtitle and row.subtitle != row.title %}
+                          <span>{{ row.subtitle }}</span>
+                        {% endif %}
+                      </div>
+                      <div class="paired-slots">
+                        {% for slot in row.slots %}
+                          <div class="slot-block paired-slot" id="slot-{{ slot.slot_id }}">
+                            <form method="post" action="/projects/{{ detail.project.project_id }}/slots/{{ slot.slot_id }}/toggle" class="instance-card compact slot-form">
+                              <input type="hidden" name="date_value" value="{{ detail.selected_date.isoformat() }}" />
+                              <input type="hidden" name="return_to" value="detail" />
+                              <input type="hidden" name="return_anchor" value="slot-{{ slot.slot_id }}" />
+                              <div class="instance-main">
+                                <strong>{{ "上班" if slot.phase == "start" else "下班" }}</strong>
+                                <span>{{ slot.status_label }}</span>
+                                {% if slot.uploaded_at_label %}
+                                  <span>{{ slot.uploaded_at_label }}</span>
+                                {% endif %}
+                              </div>
+                              <div class="slot-actions">
+                                <button type="submit" class="slot-toggle {{ 'done' if slot.status == 'done' else '' }}">
+                                  {{ "改回待拍" if slot.status == "done" else "标记已拍" }}
+                                </button>
+                              </div>
+                            </form>
+                            <form method="post" enctype="multipart/form-data" action="/projects/{{ detail.project.project_id }}/slots/{{ slot.slot_id }}/upload" class="upload-form">
+                              <input type="hidden" name="date_value" value="{{ detail.selected_date.isoformat() }}" />
+                              <input type="hidden" name="return_to" value="detail" />
+                              <input type="hidden" name="return_anchor" value="slot-{{ slot.slot_id }}" />
+                              <input type="file" name="photo" accept="image/*" capture="environment" required />
+                              <button type="submit" class="ghost-button">上传照片</button>
+                            </form>
+                            {% if slot.photo_url %}
+                              <div class="photo-preview-card">
+                                <a href="{{ slot.photo_url }}" target="_blank" rel="noopener noreferrer">
+                                  <img
+                                    src="{{ slot.photo_url }}"
+                                    alt="{{ slot.label }}"
+                                    class="slot-photo previewable-photo"
+                                  />
+                                </a>
+                                <p>{{ slot.photo_name }}</p>
+                                <div class="preview-actions">
+                                  <a class="detail-link preview-action-link" href="{{ slot.photo_url }}" target="_blank" rel="noopener noreferrer">新标签打开</a>
+                                </div>
+                              </div>
+                            {% endif %}
+                          </div>
+                        {% endfor %}
+                      </div>
+                    </section>
+                  {% endfor %}
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

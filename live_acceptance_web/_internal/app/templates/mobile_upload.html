@@ -1,0 +1,212 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>{{ detail.project.name }} - 手机上传</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body class="mobile-body">
+    <div class="mobile-shell">
+      <header class="mobile-header">
+        <div class="mobile-header-top">
+          <a class="back-link" href="{{ desktop_href }}">返回电脑页</a>
+          <span class="status-pill soft">手机上传模式</span>
+        </div>
+        <p class="eyebrow">Mobile Upload</p>
+        <h1>{{ detail.project.name }}</h1>
+        <p class="mobile-copy">{{ detail.selected_date_label }}，可直接拍照，也可从手机图库选择照片上传。</p>
+      </header>
+
+      <section class="mobile-panel">
+        <div class="mobile-info-grid">
+          <div class="access-card">
+            <span>设备项</span>
+            <strong>{{ detail.equipment_task_count }}</strong>
+          </div>
+          <div class="access-card">
+            <span>人员项</span>
+            <strong>{{ detail.personnel_task_count }}</strong>
+          </div>
+          <div class="access-card access-card-wide">
+            <span>当前访问地址</span>
+            <strong>
+              {% if access.lan_urls %}
+                {{ access.lan_urls[0] }}/m/projects/{{ detail.project.project_id }}?date_value={{ detail.selected_date.isoformat() }}
+              {% else %}
+                {{ access.local_url }}/m/projects/{{ detail.project.project_id }}?date_value={{ detail.selected_date.isoformat() }}
+              {% endif %}
+            </strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="mobile-panel">
+        <div class="panel-head mobile-panel-head">
+          <div>
+            <p class="panel-kicker">Date</p>
+            <h2>选择日期</h2>
+          </div>
+        </div>
+        <form method="get" action="/m/projects/{{ detail.project.project_id }}" class="mobile-date-form">
+          <label class="mobile-date-label" for="mobile-date-select">
+            <span>下拉选择当天</span>
+            <select id="mobile-date-select" name="date_value" class="mobile-date-select" onchange="this.form.submit()">
+              {% for card in detail.date_cards %}
+                <option value="{{ card.value }}" {% if card.active %}selected{% endif %}>
+                  第 {{ card.index }} 天 · {{ card.label }} · {{ card.weekday }}
+                </option>
+              {% endfor %}
+            </select>
+          </label>
+        </form>
+      </section>
+
+      <section class="mobile-panel">
+        <div class="panel-head mobile-panel-head">
+          <div>
+            <p class="panel-kicker">Personnel</p>
+            <h2>人员验收</h2>
+          </div>
+        </div>
+        <div class="mobile-section-stack">
+          {% for group in detail.personnel_groups %}
+            <article class="mobile-group-card">
+              <div class="task-group-head">
+                <div>
+                  <h3>{{ group.title }}</h3>
+                  <p>{{ group.item_count }} 个岗位实例</p>
+                </div>
+                {% if group.photo_rule %}
+                  <span class="rule-chip">{{ group.photo_rule }}</span>
+                {% endif %}
+              </div>
+
+              {% for row in group.execution_rows %}
+                <section class="mobile-task-card">
+                  <div class="mobile-task-head">
+                    <strong>{{ row.title }}</strong>
+                    {% if row.subtitle and row.subtitle != row.title %}
+                      <span>{{ row.subtitle }}</span>
+                    {% endif %}
+                  </div>
+                  <div class="mobile-slot-stack">
+                    {% for slot in row.slots %}
+                      <article class="mobile-slot-card" id="slot-{{ slot.slot_id }}">
+                        <div class="mobile-slot-head">
+                          <strong>{{ "上班" if slot.phase == "start" else "下班" }}</strong>
+                          <span class="status-pill">{{ slot.status_label }}</span>
+                        </div>
+                        {% if slot.uploaded_at_label %}
+                          <p class="mobile-uploaded-at">最近上传：{{ slot.uploaded_at_label }}</p>
+                        {% endif %}
+                        <div class="mobile-upload-actions">
+                          <form method="post" enctype="multipart/form-data" action="/projects/{{ detail.project.project_id }}/slots/{{ slot.slot_id }}/upload" class="mobile-upload-form">
+                            <input type="hidden" name="date_value" value="{{ detail.selected_date.isoformat() }}" />
+                            <input type="hidden" name="return_to" value="mobile" />
+                            <input type="hidden" name="return_anchor" value="slot-{{ slot.slot_id }}" />
+                            <label class="primary-button mobile-button mobile-picker">
+                              <input class="mobile-file-input" type="file" name="photo" accept="image/*" capture="environment" required onchange="if (this.files.length) this.form.submit()" />
+                              直接拍照上传
+                            </label>
+                          </form>
+                          <form method="post" enctype="multipart/form-data" action="/projects/{{ detail.project.project_id }}/slots/{{ slot.slot_id }}/upload" class="mobile-upload-form">
+                            <input type="hidden" name="date_value" value="{{ detail.selected_date.isoformat() }}" />
+                            <input type="hidden" name="return_to" value="mobile" />
+                            <input type="hidden" name="return_anchor" value="slot-{{ slot.slot_id }}" />
+                            <label class="ghost-button mobile-button mobile-picker mobile-picker-secondary">
+                              <input class="mobile-file-input" type="file" name="photo" accept="image/*" required onchange="if (this.files.length) this.form.submit()" />
+                              从图库选择照片
+                            </label>
+                          </form>
+                        </div>
+                        {% if slot.photo_url %}
+                          <div class="photo-preview-card mobile-preview-card">
+                            <img src="{{ slot.photo_url }}" alt="{{ slot.label }}" class="slot-photo" />
+                            <p>{{ slot.photo_name }}</p>
+                          </div>
+                        {% endif %}
+                      </article>
+                    {% endfor %}
+                  </div>
+                </section>
+              {% endfor %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="mobile-panel">
+        <div class="panel-head mobile-panel-head">
+          <div>
+            <p class="panel-kicker">Equipment</p>
+            <h2>设备验收</h2>
+          </div>
+        </div>
+        <div class="mobile-section-stack">
+          {% for group in detail.equipment_groups %}
+            <article class="mobile-group-card">
+              <div class="task-group-head">
+                <div>
+                  <h3>{{ group.title }}</h3>
+                  <p>{{ group.item_count }} 个设备实例</p>
+                </div>
+                {% if group.photo_rule %}
+                  <span class="rule-chip">{{ group.photo_rule }}</span>
+                {% endif %}
+              </div>
+
+              {% for row in group.execution_rows %}
+                <section class="mobile-task-card">
+                  <div class="mobile-task-head">
+                    <strong>{{ row.title }}</strong>
+                    {% if row.subtitle and row.subtitle != row.title %}
+                      <span>{{ row.subtitle }}</span>
+                    {% endif %}
+                  </div>
+                  {% for slot in row.slots %}
+                    <article class="mobile-slot-card" id="slot-{{ slot.slot_id }}">
+                      <div class="mobile-slot-head">
+                        <strong>设备照片</strong>
+                        <span class="status-pill">{{ slot.status_label }}</span>
+                      </div>
+                      {% if slot.uploaded_at_label %}
+                        <p class="mobile-uploaded-at">最近上传：{{ slot.uploaded_at_label }}</p>
+                      {% endif %}
+                      <div class="mobile-upload-actions">
+                        <form method="post" enctype="multipart/form-data" action="/projects/{{ detail.project.project_id }}/slots/{{ slot.slot_id }}/upload" class="mobile-upload-form">
+                          <input type="hidden" name="date_value" value="{{ detail.selected_date.isoformat() }}" />
+                          <input type="hidden" name="return_to" value="mobile" />
+                          <input type="hidden" name="return_anchor" value="slot-{{ slot.slot_id }}" />
+                          <label class="primary-button mobile-button mobile-picker">
+                            <input class="mobile-file-input" type="file" name="photo" accept="image/*" capture="environment" required onchange="if (this.files.length) this.form.submit()" />
+                            直接拍照上传
+                          </label>
+                        </form>
+                        <form method="post" enctype="multipart/form-data" action="/projects/{{ detail.project.project_id }}/slots/{{ slot.slot_id }}/upload" class="mobile-upload-form">
+                          <input type="hidden" name="date_value" value="{{ detail.selected_date.isoformat() }}" />
+                          <input type="hidden" name="return_to" value="mobile" />
+                          <input type="hidden" name="return_anchor" value="slot-{{ slot.slot_id }}" />
+                          <label class="ghost-button mobile-button mobile-picker mobile-picker-secondary">
+                            <input class="mobile-file-input" type="file" name="photo" accept="image/*" required onchange="if (this.files.length) this.form.submit()" />
+                            从图库选择照片
+                          </label>
+                        </form>
+                      </div>
+                      {% if slot.photo_url %}
+                        <div class="photo-preview-card mobile-preview-card">
+                          <img src="{{ slot.photo_url }}" alt="{{ slot.label }}" class="slot-photo" />
+                          <p>{{ slot.photo_name }}</p>
+                        </div>
+                      {% endif %}
+                    </article>
+                  {% endfor %}
+                </section>
+              {% endfor %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

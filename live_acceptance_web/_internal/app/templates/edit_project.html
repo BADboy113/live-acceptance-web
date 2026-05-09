@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ project.name }} - 编辑项目</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero detail-hero">
+        <div>
+          <div class="hero-actions">
+            <a class="back-link" href="/projects/{{ project.project_id }}">返回项目详情</a>
+            <a class="ghost-button" href="/">返回首页</a>
+          </div>
+          <p class="eyebrow">Project Edit</p>
+          <h1>编辑项目</h1>
+          <p class="hero-copy">
+            这里可以修改项目基础信息、执行日期、固定休息日，并维护手动添加的设备类和人员类验收项。
+          </p>
+        </div>
+        <div class="hero-meta">
+          <div class="meta-card">
+            <span>项目编号</span>
+            <strong>{{ project.code or project.project_id }}</strong>
+          </div>
+          <div class="meta-card">
+            <span>当前验收项</span>
+            <strong>{{ project.item_count }}</strong>
+          </div>
+        </div>
+      </header>
+
+      {% if error_message %}
+        <section class="panel access-panel">
+          <div class="warning-box">
+            <strong>保存失败</strong>
+            <p>{{ error_message }}</p>
+          </div>
+        </section>
+      {% endif %}
+
+      <main class="layout">
+        <section class="panel form-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Edit</p>
+              <h2>项目设置</h2>
+            </div>
+            <span class="status-pill">保存后立即生效</span>
+          </div>
+
+          <form id="editProjectForm" method="post" action="/projects/{{ project.project_id }}/edit">
+            <input type="hidden" id="manualItemsJson" name="manual_items_json" value="[]" />
+
+            <div class="form-grid">
+              <label>
+                <span>项目名称</span>
+                <input type="text" name="name" value="{{ project.name }}" required />
+              </label>
+              <label>
+                <span>项目编号</span>
+                <input type="text" name="code" value="{{ project.code }}" />
+              </label>
+              <label>
+                <span>项目负责人</span>
+                <input type="text" name="owner" value="{{ project.owner }}" />
+              </label>
+              <label>
+                <span>执行类型</span>
+                <select name="project_type" id="projectType">
+                  <option value="single" {% if project.project_type == "single" %}selected{% endif %}>单次项目</option>
+                  <option value="long_term" {% if project.project_type == "long_term" %}selected{% endif %}>长期项目</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="date-panels">
+              <div class="date-card {% if project.project_type == 'long_term' %}hidden{% endif %}" id="singleDateCard">
+                <h3>单次项目日期</h3>
+                <label>
+                  <span>执行日期</span>
+                  <input type="date" name="single_date" value="{{ project.single_date.isoformat() if project.single_date else today }}" />
+                </label>
+              </div>
+
+              <div class="date-card {% if project.project_type != 'long_term' %}hidden{% endif %}" id="longTermCard">
+                <h3>长期项目日期范围</h3>
+                <div class="form-grid">
+                  <label>
+                    <span>开始日期</span>
+                    <input type="date" name="start_date" value="{{ project.start_date.isoformat() if project.start_date else today }}" />
+                  </label>
+                  <label>
+                    <span>结束日期</span>
+                    <input type="date" name="end_date" value="{{ project.end_date.isoformat() if project.end_date else today }}" />
+                  </label>
+                </div>
+
+                <fieldset class="weekday-group">
+                  <legend>固定休息日</legend>
+                  {% for value, label in [(0,'周一'), (1,'周二'), (2,'周三'), (3,'周四'), (4,'周五'), (5,'周六'), (6,'周日')] %}
+                    <label><input type="checkbox" name="rest_weekdays" value="{{ value }}" {% if value in rest_weekdays %}checked{% endif %} /> {{ label }}</label>
+                  {% endfor %}
+                </fieldset>
+
+                <label>
+                  <span>额外休息日</span>
+                  <input type="text" name="excluded_dates_text" value="{{ excluded_dates_text }}" placeholder="多个日期请用逗号分隔，例如：2026-05-10, 2026-05-17" />
+                </label>
+              </div>
+            </div>
+
+            <label class="full-width">
+              <span>项目备注</span>
+              <textarea name="notes" rows="3" placeholder="补充说明、场地信息、拍摄要求等">{{ project.notes }}</textarea>
+            </label>
+
+            <div class="template-box manual-builder-box">
+              <div class="template-head">
+                <div>
+                  <p class="panel-kicker">Manual Items</p>
+                  <h3>手动验收项</h3>
+                </div>
+                <button type="button" class="ghost-button" id="addManualItemButton">新增一条</button>
+              </div>
+              <p class="helper-text">
+                这里维护不依赖 Excel 模板的验收项。保存时会整体同步手动项，已有手动项可直接修改或删除。
+              </p>
+              <div class="manual-summary" id="manualSummary"></div>
+              <div class="manual-item-editor" id="manualItemEditor"></div>
+              <div class="empty-state compact hidden" id="manualEmptyState">
+                <strong>暂时没有手动验收项</strong>
+                <p>可以新增设备类或人员类验收项，例如“设备 / 音频设备 / 调音台”或“人员 / 音频组 / 调音师”。</p>
+              </div>
+            </div>
+
+            <div class="template-box">
+              <div class="template-head">
+                <div>
+                  <p class="panel-kicker">Template Items</p>
+                  <h3>模板验收项启用范围</h3>
+                </div>
+                <span class="status-pill soft">启用 {{ active_item_count }} / 停用 {{ inactive_item_count }}</span>
+              </div>
+
+              {% if template_only_items %}
+                <p class="helper-text">
+                  取消勾选后，对应模板验收项将不会出现在项目详情、手机上传页和导出结果中。
+                </p>
+                <div class="template-item-editor">
+                  {% for item in template_only_items %}
+                    <label class="template-toggle-row">
+                      <div class="template-toggle-main">
+                        <input
+                          type="checkbox"
+                          name="enabled_line_ids"
+                          value="{{ item.line_id }}"
+                          {% if item.line_id in enabled_line_ids %}checked{% endif %}
+                        />
+                        <div class="template-toggle-copy">
+                          <strong>{{ item.detail or item.spec_name or item.secondary_category or item.line_id }}</strong>
+                          <span>{{ item.section_label }}</span>
+                          <em>{{ item.primary_category }}{% if item.secondary_category %} / {{ item.secondary_category }}{% endif %}{% if item.spec_name %} / {{ item.spec_name }}{% endif %}</em>
+                        </div>
+                      </div>
+                      <span class="rule-chip">{{ "已启用" if item.line_id in enabled_line_ids else "已停用" }}</span>
+                    </label>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <div class="empty-state compact">
+                  <strong>当前项目没有模板验收项</strong>
+                  <p>这个项目目前完全由手动验收项构成。</p>
+                </div>
+              {% endif %}
+            </div>
+
+            <div class="action-row">
+              <button type="submit" class="primary-button">保存修改</button>
+              <button
+                type="submit"
+                form="deleteProjectForm"
+                class="ghost-button danger-button"
+                onclick="return confirm('确定删除这个项目吗？删除后无法恢复。');"
+              >
+                删除项目
+              </button>
+            </div>
+          </form>
+          <form id="deleteProjectForm" method="post" action="/projects/{{ project.project_id }}/delete"></form>
+        </section>
+
+        <section class="panel preview-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Summary</p>
+              <h2>当前验收项概览</h2>
+            </div>
+            <span class="status-pill soft file-pill">{{ template_preview.source_filename }}</span>
+          </div>
+
+          <div class="stat-grid">
+            <div class="stat-card">
+              <span>总验收项</span>
+              <strong>{{ project.item_count }}</strong>
+            </div>
+            <div class="stat-card">
+              <span>模板项</span>
+              <strong>{{ template_only_items|length }}</strong>
+            </div>
+            <div class="stat-card">
+              <span>手动项</span>
+              <strong id="manualItemCountBadge">0</strong>
+            </div>
+          </div>
+
+          <div class="compact-preview-stack">
+            <div>
+              <p class="mini-title">手动验收项预览</p>
+              <div class="vertical-stack compact-list summary-list" id="manualPreviewRail"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const projectType = document.getElementById("projectType");
+      const singleDateCard = document.getElementById("singleDateCard");
+      const longTermCard = document.getElementById("longTermCard");
+      const editProjectForm = document.getElementById("editProjectForm");
+      const manualItemsJson = document.getElementById("manualItemsJson");
+      const addManualItemButton = document.getElementById("addManualItemButton");
+      const manualItemEditor = document.getElementById("manualItemEditor");
+      const manualSummary = document.getElementById("manualSummary");
+      const manualPreviewRail = document.getElementById("manualPreviewRail");
+      const manualEmptyState = document.getElementById("manualEmptyState");
+      const manualItemCountBadge = document.getElementById("manualItemCountBadge");
+      const initialManualItems = {{ existing_manual_items_json | safe }};
+
+      function updateProjectTypeUI() {
+        const isLongTerm = projectType.value === "long_term";
+        singleDateCard.classList.toggle("hidden", isLongTerm);
+        longTermCard.classList.toggle("hidden", !isLongTerm);
+      }
+
+      function parseNullableNumber(value) {
+        const text = String(value ?? "").trim();
+        if (!text) {
+          return null;
+        }
+        const parsed = Number(text);
+        return Number.isFinite(parsed) ? parsed : null;
+      }
+
+      function parseNullableInteger(value) {
+        const parsed = parseNullableNumber(value);
+        return parsed === null ? null : Math.trunc(parsed);
+      }
+
+      function collectManualItems() {
+        return Array.from(manualItemEditor.querySelectorAll(".manual-item-card"))
+          .map((card) => ({
+            line_id: card.dataset.lineId || "",
+            section: card.querySelector('[name="manual_section"]').value,
+            primary_category: card.querySelector('[name="manual_primary_category"]').value.trim(),
+            secondary_category: card.querySelector('[name="manual_secondary_category"]').value.trim(),
+            spec_name: card.querySelector('[name="manual_spec_name"]').value.trim(),
+            detail: card.querySelector('[name="manual_detail"]').value.trim(),
+            owner: card.querySelector('[name="manual_owner"]').value.trim(),
+            photo_rule: card.querySelector('[name="manual_photo_rule"]').value.trim(),
+            unit: card.querySelector('[name="manual_unit"]').value.trim(),
+            quantity: parseNullableNumber(card.querySelector('[name="manual_quantity"]').value),
+            days: parseNullableInteger(card.querySelector('[name="manual_days"]').value),
+          }))
+          .filter((item) =>
+            item.primary_category ||
+            item.secondary_category ||
+            item.spec_name ||
+            item.detail ||
+            item.owner ||
+            item.photo_rule ||
+            item.unit ||
+            item.quantity !== null ||
+            item.days !== null
+          );
+      }
+
+      function renderManualSummary(items) {
+        if (!items.length) {
+          manualSummary.innerHTML = "<span>当前没有手动验收项</span>";
+          manualItemCountBadge.textContent = "0";
+          return;
+        }
+
+        const equipmentCount = items.filter((item) => item.section === "equipment").length;
+        const personnelCount = items.filter((item) => item.section === "personnel").length;
+        manualSummary.innerHTML = `
+          <strong>当前共有 ${items.length} 条手动验收项</strong>
+          <span>设备类 ${equipmentCount} 条，人员类 ${personnelCount} 条</span>
+        `;
+        manualItemCountBadge.textContent = String(items.length);
+      }
+
+      function renderManualPreview(items) {
+        manualPreviewRail.innerHTML = "";
+        manualEmptyState.classList.toggle("hidden", items.length > 0);
+
+        if (!items.length) {
+          manualPreviewRail.innerHTML = `
+            <article class="mini-card item-card muted-card">
+              <span>手动验收项</span>
+              <strong>暂未添加</strong>
+              <em>新增后会同步到详情页、手机页和导出结果</em>
+            </article>
+          `;
+          return;
+        }
+
+        manualPreviewRail.innerHTML = items
+          .map((item) => {
+            const sectionLabel = item.section === "personnel" ? "人员类验收" : "设备类验收";
+            const title = item.detail || item.spec_name || item.secondary_category || "待补充名称";
+            const meta = [item.primary_category, item.secondary_category, item.spec_name].filter(Boolean).join(" / ");
+            return `
+              <article class="mini-card item-card">
+                <span>${sectionLabel}</span>
+                <strong>${title}</strong>
+                <em>${meta || "待补充分类信息"}</em>
+                <b>${item.owner || item.photo_rule || "保存后参与验收流程"}</b>
+              </article>
+            `;
+          })
+          .join("");
+      }
+
+      function syncManualState() {
+        const items = collectManualItems();
+        manualItemsJson.value = JSON.stringify(items);
+        renderManualSummary(items);
+        renderManualPreview(items);
+      }
+
+      function createManualItemCard(item = {}) {
+        const wrapper = document.createElement("article");
+        wrapper.className = "manual-item-card";
+        wrapper.dataset.lineId = item.line_id || "";
+        wrapper.innerHTML = `
+          <div class="manual-item-head">
+            <strong>${item.line_id ? "编辑手动验收项" : "新增手动验收项"}</strong>
+            <button type="button" class="ghost-button danger-button manual-remove-button">删除</button>
+          </div>
+          <div class="form-grid">
+            <label>
+              <span>验收类型</span>
+              <select name="manual_section">
+                <option value="equipment" ${item.section === "personnel" ? "" : "selected"}>设备类验收</option>
+                <option value="personnel" ${item.section === "personnel" ? "selected" : ""}>人员类验收</option>
+              </select>
+            </label>
+            <label>
+              <span>一级分类</span>
+              <input type="text" name="manual_primary_category" value="${item.primary_category || ""}" placeholder="例如：设备、人员" />
+            </label>
+            <label>
+              <span>二级分类</span>
+              <input type="text" name="manual_secondary_category" value="${item.secondary_category || ""}" placeholder="例如：音频设备、音频组" />
+            </label>
+            <label>
+              <span>规格 / 名称</span>
+              <input type="text" name="manual_spec_name" value="${item.spec_name || ""}" placeholder="例如：调音台、调音师" />
+            </label>
+            <label class="full-width">
+              <span>验收内容</span>
+              <input type="text" name="manual_detail" value="${item.detail || ""}" placeholder="例如：外观、连接状态、上岗确认等" />
+            </label>
+            <label>
+              <span>责任人 / 归属</span>
+              <input type="text" name="manual_owner" value="${item.owner || ""}" placeholder="例如：音频组" />
+            </label>
+            <label>
+              <span>拍摄要求</span>
+              <input type="text" name="manual_photo_rule" value="${item.photo_rule || ""}" placeholder="例如：正面全景、上岗与下岗各一张" />
+            </label>
+            <label>
+              <span>单位</span>
+              <input type="text" name="manual_unit" value="${item.unit || ""}" placeholder="例如：台、套、人" />
+            </label>
+            <label>
+              <span>数量</span>
+              <input type="number" step="0.01" name="manual_quantity" value="${item.quantity ?? ""}" placeholder="例如：1" />
+            </label>
+            <label>
+              <span>天数</span>
+              <input type="number" step="1" name="manual_days" value="${item.days ?? ""}" placeholder="例如：3" />
+            </label>
+          </div>
+        `;
+
+        wrapper.querySelector(".manual-remove-button").addEventListener("click", () => {
+          wrapper.remove();
+          syncManualState();
+        });
+
+        wrapper.querySelectorAll("input, select").forEach((element) => {
+          element.addEventListener("input", syncManualState);
+          element.addEventListener("change", syncManualState);
+        });
+
+        return wrapper;
+      }
+
+      function addManualItem(item = {}) {
+        manualItemEditor.appendChild(createManualItemCard(item));
+        syncManualState();
+      }
+
+      addManualItemButton.addEventListener("click", () => {
+        addManualItem();
+      });
+
+      editProjectForm.addEventListener("submit", () => {
+        syncManualState();
+      });
+
+      updateProjectTypeUI();
+      projectType.addEventListener("change", updateProjectTypeUI);
+
+      if (Array.isArray(initialManualItems) && initialManualItems.length) {
+        initialManualItems.forEach((item) => addManualItem(item));
+      } else {
+        syncManualState();
+      }
+    </script>
+  </body>
+</html>
